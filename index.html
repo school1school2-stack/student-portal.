@@ -150,7 +150,7 @@
         }
         .btn-review:hover { background: #16a34a; color: white; }
 
-        /* تصميم شهادة الشكر والتقدير التفاعلية للطالب */
+        /* تصميم شهادة الشكر والتقدير المخصصة للمجموع التراكمي */
         .certificate-card {
             background: linear-gradient(135deg, #ffffff 0%, #fffdf0 100%);
             border: 6px double #d97706;
@@ -257,13 +257,13 @@
             <button class="btn-reset no-print" onclick="location.reload()">تسجيل خروج / بحث جديد 🔒</button>
         </div>
 
-        <!-- حاوية شهادة الشكر والتفوق للطلبة المتميزين (99% أو 100%) -->
+        <!-- حاوية شهادة الشكر والتفوق للطلبة المتميزين بناءً على المجموع التراكمي (95% فأعلى) -->
         <div id="certificateSection"></div>
 
         <div class="stats-grid">
             <div class="stat-card"><h3>عدد الاختبارات</h3><p id="stCount">0</p></div>
-            <div class="stat-card"><h3>المتوسط العام</h3><p id="stAvg">0%</p></div>
-            <div class="stat-card"><h3>أعلى نتيجة</h3><p id="stMax">0%</p></div>
+            <div class="stat-card"><h3>مجموع الدرجات الكلي</h3><p id="stTotalSum">0/0</p></div>
+            <div class="stat-card"><h3>النسبة التراكمية العامة</h3><p id="stAvg">0%</p></div>
         </div>
 
         <div class="chart-box">
@@ -403,30 +403,33 @@
 
         document.getElementById('stCount').innerText = studentData.length;
         
-        let pcts = studentData.map(d => Math.round((d.score / d.total) * 100));
-        let avg = Math.round(pcts.reduce((a,b)=>a+b,0) / pcts.length);
-        document.getElementById('stAvg').innerText = avg + "%";
-        document.getElementById('stMax').innerText = Math.max(...pcts) + "%";
+        // حساب المجموع الكلي للدرجات الحاصل عليها والدرجات الكاملة لجميع الاختبارات
+        let totalScoreObtained = 0;
+        let totalMaxPossible = 0;
 
-        // التأكد من وجود درجة 99% أو 100% لإظهار شهادة الشكر
-        let maxRecord = studentData.reduce((prev, current) => {
-            let prevPct = (prev.score / prev.total) * 100;
-            let currPct = (current.score / current.total) * 100;
-            return (currPct > prevPct) ? current : prev;
+        studentData.forEach(d => {
+            totalScoreObtained += Number(d.score || 0);
+            totalMaxPossible += Number(d.total || 0);
         });
 
-        let maxPct = Math.round((maxRecord.score / maxRecord.total) * 100);
+        // النسبة التراكمية العامة بناءً على مجموع جميع الاختبارات
+        let cumulativePercentage = totalMaxPossible > 0 ? Math.round((totalScoreObtained / totalMaxPossible) * 100) : 0;
+
+        document.getElementById('stTotalSum').innerText = `${totalScoreObtained} من ${totalMaxPossible}`;
+        document.getElementById('stAvg').innerText = cumulativePercentage + "%";
+
+        // إظهار شهادة الشكر والتفوق إذا كان المجموع التراكمي الإجمالي يعادل 95% فأعلى
         const certBox = document.getElementById('certificateSection');
 
-        if (maxPct >= 99) {
+        if (cumulativePercentage >= 95) {
             certBox.innerHTML = `
                 <div class="certificate-card">
                     <div class="certificate-badge">🏆🎖️</div>
-                    <div class="certificate-title">شهادة شكر وتقدير وتفوق</div>
+                    <div class="certificate-title">شهادة شكر وتقدير وتفوق تراكمي</div>
                     <div class="certificate-body">
                         تتقدم إدارة **ثانوية الأمير عبدالمجيد** بخالص الشكر والتقدير للطالب المتميز:<br>
                         <span style="font-size: 1.4rem; color: #0284c7; font-weight: bold; display:inline-block; margin: 8px 0;">${actualStudentName}</span><br>
-                        وذلك لحصوله على درجة التميز العالي <b>(${maxRecord.score} من ${maxRecord.total})</b> بنسبة <b>${maxPct}%</b> في مادة الكفايات اللغوية.<br>
+                        وذلك لحصوله على المجموع التراكمي المتميز <b>(${totalScoreObtained} من ${totalMaxPossible})</b> بنسبة تفوق قدرها <b>${cumulativePercentage}%</b> عبر كافة الاختبارات التي أداها في مادة الكفايات اللغوية.<br>
                         <i style="color: #64748b; font-size: 0.95rem;">«سائلين الله تعالى له دوام التوفيق والنجاح والعطاء المستمر»</i>
                     </div>
                     <div class="certificate-signatures">
@@ -448,11 +451,13 @@
 
         let rows = "";
         let labels = [];
+        let pcts = [];
 
         studentData.forEach((d, idx) => {
             let mName = d.model_id || d.modelName || d.testName || "نموذج عام";
             let p = Math.round((d.score / d.total) * 100);
             labels.push(mName);
+            pcts.push(p);
 
             let dateText = "-";
             if (d.time) {
