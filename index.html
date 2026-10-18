@@ -150,6 +150,42 @@
         }
         .btn-review:hover { background: #16a34a; color: white; }
 
+        /* تصميم شهادة الشكر والتقدير التفاعلية للطالب */
+        .certificate-card {
+            background: linear-gradient(135deg, #ffffff 0%, #fffdf0 100%);
+            border: 6px double #d97706;
+            border-radius: 20px;
+            padding: 25px;
+            margin: 0 0 25px 0;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(217, 119, 6, 0.12);
+        }
+        .certificate-badge { font-size: 2.8rem; margin-bottom: 5px; }
+        .certificate-title { font-size: 1.6rem; font-weight: 900; color: #b45309; margin: 5px 0; }
+        .certificate-body { font-size: 1.05rem; line-height: 1.8; color: #334155; margin: 15px 0; }
+        .certificate-signatures {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 25px;
+            padding-top: 15px;
+            border-top: 1px dashed #cbd5e1;
+            font-weight: bold;
+            font-size: 0.95rem;
+            color: #1e293b;
+        }
+        .cert-btn-print {
+            background: #b45309;
+            color: white;
+            border: none;
+            padding: 8px 18px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 15px;
+            transition: 0.2s;
+        }
+        .cert-btn-print:hover { background: #92400e; }
+
         /* نافذة المراجعة والتغذية الراجعة */
         #review-modal {
             display: none;
@@ -189,6 +225,8 @@
             cursor: pointer;
             margin-top: 15px;
         }
+
+        @media print { .no-print { display: none !important; } }
     </style>
 </head>
 <body>
@@ -216,8 +254,11 @@
                 <h2 id="stName">مرحباً بك</h2>
                 <span style="font-size: 0.85rem; color: var(--text-sub);" id="stInfo">ثانوية الأمير عبدالمجيد</span>
             </div>
-            <button class="btn-reset" onclick="location.reload()">تسجيل خروج / بحث جديد 🔒</button>
+            <button class="btn-reset no-print" onclick="location.reload()">تسجيل خروج / بحث جديد 🔒</button>
         </div>
+
+        <!-- حاوية شهادة الشكر والتفوق للطلبة المتميزين (99% أو 100%) -->
+        <div id="certificateSection"></div>
 
         <div class="stats-grid">
             <div class="stat-card"><h3>عدد الاختبارات</h3><p id="stCount">0</p></div>
@@ -237,7 +278,7 @@
                         <th>اسم النموذج / الاختبار</th>
                         <th style="text-align:center;">التاريخ والوقت</th>
                         <th style="text-align:center;">الدرجة والنسبة</th>
-                        <th style="text-align:center;">التغذية الراجعة</th>
+                        <th style="text-align:center;" class="no-print">التغذية الراجعة</th>
                     </tr>
                 </thead>
                 <tbody id="stRows"></tbody>
@@ -270,7 +311,6 @@
     let studentData = [];
     let myChart = null;
 
-    // دالة تطبيع النصوص (تتجاهل الهمزات، المسافات الزائدة، وتحذف كلمة "بن" أو "ابن" للمقارنة المرنة)
     function normalizeText(text) {
         if (!text) return "";
         return text
@@ -291,14 +331,12 @@
         const btn = document.getElementById('btnSearch');
         err.style.display = 'none';
 
-        // 1. التحقق الإجباري من إدخال الحقلين معاً
         if (!nameInput || !emailInput) {
             err.innerText = "تنبيه: يجب إدخال (الاسم الثلاثي) و (إيميل منصة مدرستي) معاً للمتابعة.";
             err.style.display = 'block';
             return;
         }
 
-        // 2. التحقق من أن المدخل يحتوي على 3 كلمات على الأقل (اسم ثلاثي)
         const nameWords = nameInput.split(/\s+/);
         if (nameWords.length < 3) {
             err.innerText = "تنبيه: يُرجى إدخال الاسم الثلاثي كاملاً (ثلاثة أسماء على الأقل).";
@@ -321,7 +359,6 @@
                 const docName = String(d.name || "").trim();
                 const docNameNormalized = normalizeText(docName);
 
-                // مقارنة ذكية تتأكد من مطابقة الكلمات بغض النظر عن المسافات أو وجود/غياب "بن" و "ابن"
                 const isMatch = searchTokens.every(token => docNameNormalized.includes(token));
 
                 if (isMatch) {
@@ -329,7 +366,6 @@
                 }
             });
 
-            // ترتيب النتائج زمنياً
             studentData.sort((a, b) => {
                 let tA = a.time ? (a.time.toDate ? a.time.toDate() : new Date(a.time)) : 0;
                 let tB = b.time ? (b.time.toDate ? b.time.toDate() : new Date(b.time)) : 0;
@@ -361,8 +397,9 @@
 
     function renderUI(queryName) {
         let lastObj = studentData[studentData.length - 1];
-        document.getElementById('stName').innerText = "👤 مرحباً بك: " + (lastObj.name || queryName);
-        document.getElementById('stInfo').innerText = "الاسم المُدخل: " + queryName;
+        let actualStudentName = lastObj.name || queryName;
+        document.getElementById('stName').innerText = "👤 مرحباً بك: " + actualStudentName;
+        document.getElementById('stInfo').innerText = "ثانوية الأمير عبدالمجيد";
 
         document.getElementById('stCount').innerText = studentData.length;
         
@@ -370,6 +407,44 @@
         let avg = Math.round(pcts.reduce((a,b)=>a+b,0) / pcts.length);
         document.getElementById('stAvg').innerText = avg + "%";
         document.getElementById('stMax').innerText = Math.max(...pcts) + "%";
+
+        // التأكد من وجود درجة 99% أو 100% لإظهار شهادة الشكر
+        let maxRecord = studentData.reduce((prev, current) => {
+            let prevPct = (prev.score / prev.total) * 100;
+            let currPct = (current.score / current.total) * 100;
+            return (currPct > prevPct) ? current : prev;
+        });
+
+        let maxPct = Math.round((maxRecord.score / maxRecord.total) * 100);
+        const certBox = document.getElementById('certificateSection');
+
+        if (maxPct >= 99) {
+            certBox.innerHTML = `
+                <div class="certificate-card">
+                    <div class="certificate-badge">🏆🎖️</div>
+                    <div class="certificate-title">شهادة شكر وتقدير وتفوق</div>
+                    <div class="certificate-body">
+                        تتقدم إدارة **ثانوية الأمير عبدالمجيد** بخالص الشكر والتقدير للطالب المتميز:<br>
+                        <span style="font-size: 1.4rem; color: #0284c7; font-weight: bold; display:inline-block; margin: 8px 0;">${actualStudentName}</span><br>
+                        وذلك لحصوله على درجة التميز العالي <b>(${maxRecord.score} من ${maxRecord.total})</b> بنسبة <b>${maxPct}%</b> في مادة الكفايات اللغوية.<br>
+                        <i style="color: #64748b; font-size: 0.95rem;">«سائلين الله تعالى له دوام التوفيق والنجاح والعطاء المستمر»</i>
+                    </div>
+                    <div class="certificate-signatures">
+                        <div>
+                            <span>معلم المادة</span><br>
+                            <span style="color:#0284c7;">أ / عبدالعزيز الفيفي ثانوية الأمير عبدالمجيد 😉</span>
+                        </div>
+                        <div>
+                            <span>مدير المدرسة</span><br>
+                            <span style="color:#b45309;">د / عبدالله الشهري</span>
+                        </div>
+                    </div>
+                    <button class="cert-btn-print no-print" onclick="window.print()">🖨️ طباعة الشهادة</button>
+                </div>
+            `;
+        } else {
+            certBox.innerHTML = "";
+        }
 
         let rows = "";
         let labels = [];
@@ -389,7 +464,7 @@
                 <td><b>${mName}</b></td>
                 <td style="text-align:center; color:var(--text-sub); font-size:0.85rem;">${dateText}</td>
                 <td style="text-align:center; color:var(--accent); font-weight:bold;">${d.score} من ${d.total} (${p}%)</td>
-                <td style="text-align:center;"><button class="btn-review" onclick="showReview(${idx})">👁️ مراجعة الإجابات</button></td>
+                <td style="text-align:center;" class="no-print"><button class="btn-review" onclick="showReview(${idx})">👁️ مراجعة الإجابات</button></td>
             </tr>`;
         });
 
