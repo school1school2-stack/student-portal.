@@ -257,7 +257,7 @@
             <button class="btn-reset no-print" onclick="location.reload()">تسجيل خروج / بحث جديد 🔒</button>
         </div>
 
-        <!-- حاوية شهادة الشكر والتفوق للطلبة المتميزين بناءً على المجموع التراكمي (95% فأعلى) -->
+        <!-- حاوية شهادة الشكر والتفوق للطلبة المتميزين بناءً على المجموع التراكمي (90% فأعلى) -->
         <div id="certificateSection"></div>
 
         <div class="stats-grid">
@@ -311,6 +311,7 @@
     let studentData = [];
     let myChart = null;
 
+    // دالة تطبيع النصوص (تتجاهل الهمزات، المسافات الزائدة، وتحذف كلمة "بن" أو "ابن" للمقارنة المرنة)
     function normalizeText(text) {
         if (!text) return "";
         return text
@@ -331,12 +332,14 @@
         const btn = document.getElementById('btnSearch');
         err.style.display = 'none';
 
+        // 1. التحقق الإجباري من إدخال الحقلين معاً
         if (!nameInput || !emailInput) {
             err.innerText = "تنبيه: يجب إدخال (الاسم الثلاثي) و (إيميل منصة مدرستي) معاً للمتابعة.";
             err.style.display = 'block';
             return;
         }
 
+        // 2. التحقق من أن المدخل يحتوي على 3 كلمات على الأقل (اسم ثلاثي)
         const nameWords = nameInput.split(/\s+/);
         if (nameWords.length < 3) {
             err.innerText = "تنبيه: يُرجى إدخال الاسم الثلاثي كاملاً (ثلاثة أسماء على الأقل).";
@@ -359,6 +362,7 @@
                 const docName = String(d.name || "").trim();
                 const docNameNormalized = normalizeText(docName);
 
+                // مقارنة ذكية تتأكد من مطابقة الكلمات بغض النظر عن المسافات أو وجود/غياب "بن" و "ابن"
                 const isMatch = searchTokens.every(token => docNameNormalized.includes(token));
 
                 if (isMatch) {
@@ -366,6 +370,7 @@
                 }
             });
 
+            // ترتيب النتائج زمنياً
             studentData.sort((a, b) => {
                 let tA = a.time ? (a.time.toDate ? a.time.toDate() : new Date(a.time)) : 0;
                 let tB = b.time ? (b.time.toDate ? b.time.toDate() : new Date(b.time)) : 0;
@@ -418,10 +423,10 @@
         document.getElementById('stTotalSum').innerText = `${totalScoreObtained} من ${totalMaxPossible}`;
         document.getElementById('stAvg').innerText = cumulativePercentage + "%";
 
-        // إظهار شهادة الشكر والتفوق إذا كان المجموع التراكمي الإجمالي يعادل 95% فأعلى
+        // إظهار شهادة الشكر والتفوق إذا كان المجموع التراكمي الإجمالي يعادل 90% فأعلى
         const certBox = document.getElementById('certificateSection');
 
-        if (cumulativePercentage >= 95) {
+        if (cumulativePercentage >= 90) {
             certBox.innerHTML = `
                 <div class="certificate-card">
                     <div class="certificate-badge">🏆🎖️</div>
