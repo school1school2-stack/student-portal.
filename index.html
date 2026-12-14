@@ -410,8 +410,12 @@
             }
 
             isAdminUser = activeEmail === "t486739@rb.moe.gov.sa";
-            // لا تُفتح لوحة النتائج إلا بعد اجتياز التحقق من الرقم السري.
-            await fetchData();
+            // المسؤول لا يحتاج إلى وجود نتائج باسمه؛ يكفي اجتياز الرقم السري.
+            if (isAdminUser) {
+                openAdminView();
+            } else {
+                await fetchData();
+            }
         } catch (e) {
             console.error(e);
             showPinError(e.message || "تعذر التحقق من الرقم السري.");
@@ -419,6 +423,24 @@
             btn.disabled = false;
             btn.innerText = pinMode === "create" ? "حفظ الرقم السري والمتابعة" : "دخول إلى النتائج";
         }
+    }
+
+    // فتح البوابة للمسؤول حتى لو لم تكن له نتائج طلابية مسجلة.
+    function openAdminView() {
+        studentData = [];
+        document.getElementById('searchSection').style.display = 'none';
+        document.getElementById('dashboardSection').style.display = 'block';
+        document.getElementById('stName').innerText = 'مرحباً بك أ/ عبدالعزيز موسى الفيفي';
+        document.getElementById('stInfo').innerText = 'تم الدخول بحساب المسؤول';
+        document.getElementById('stCount').innerText = '0';
+        document.getElementById('stTotalSum').innerText = '0/0';
+        document.getElementById('stAvg').innerText = '—';
+        document.getElementById('certificateSection').innerHTML = '';
+        document.getElementById('stRows').innerHTML = "<tr><td colspan='4' style='text-align:center;padding:22px;color:var(--text-sub)'>تم التحقق من حساب المسؤول بنجاح. لا توجد نتائج طلابية مرتبطة بهذا الحساب.</td></tr>";
+        const chart = document.getElementById('stChart');
+        if (chart) chart.style.display = 'none';
+        const chartBox = document.querySelector('.chart-box');
+        if (chartBox) chartBox.style.display = 'none';
     }
 
     // دالة تطبيع النصوص (تتجاهل الهمزات، المسافات الزائدة، وتحذف كلمة "بن" أو "ابن" للمقارنة المرنة)
