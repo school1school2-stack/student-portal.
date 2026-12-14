@@ -265,6 +265,22 @@
             <button class="btn-reset no-print" onclick="location.reload()">تسجيل خروج / بحث جديد 🔒</button>
         </div>
 
+        <div id="adminPanel" class="table-box no-print" style="display:none; margin:18px 0; padding:18px;">
+            <h3 style="margin-top:0;color:var(--accent);">🔐 إدارة الأرقام السرية للطلاب</h3>
+            <p style="color:var(--text-sub);font-size:.9rem;">هذه قائمة الحسابات التي أنشأت رقمًا سريًا. عند التصفير سيُطلب من الطالب إنشاء رقم جديد عند دخوله القادم.</p>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+                <strong>عدد الطلاب المسجلين: <span id="pinUsersCount">0</span></strong>
+                <button type="button" class="btn-reset" onclick="loadPinUsers()">تحديث القائمة ↻</button>
+            </div>
+            <div id="pinUsersMessage" style="margin:8px 0;color:var(--text-sub);"></div>
+            <div style="overflow-x:auto;">
+                <table style="width:100%;border-collapse:collapse;">
+                    <thead><tr><th>اسم الطالب</th><th>البريد الإلكتروني</th><th>آخر تحديث</th><th>الإجراء</th></tr></thead>
+                    <tbody id="pinUsersRows"></tbody>
+                </table>
+            </div>
+        </div>
+
         <!-- حاوية شهادة الشكر والتفوق للطلبة المتميزين بناءً على المجموع التراكمي (90% فأعلى) -->
         <div id="certificateSection"></div>
 
@@ -402,7 +418,7 @@
                 }
                 if (pin !== confirm) throw new Error("الرقمان غير متطابقين، أعد المحاولة.");
                 const pinHash = await hashPin(activeEmail, pin);
-                await ref.set({ pinHash, email: activeEmail, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+                await ref.set({ pinHash, email: activeEmail, name: activeName, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
             } else {
                 if (!doc.exists || !doc.data().pinHash) throw new Error("لا يوجد رقم سري محفوظ لهذا البريد. أعد بدء التحقق.");
                 const enteredHash = await hashPin(activeEmail, pin);
@@ -431,16 +447,68 @@
         document.getElementById('searchSection').style.display = 'none';
         document.getElementById('dashboardSection').style.display = 'block';
         document.getElementById('stName').innerText = 'مرحباً بك أ/ عبدالعزيز موسى الفيفي';
-        document.getElementById('stInfo').innerText = 'تم الدخول بحساب المسؤول';
-        document.getElementById('stCount').innerText = '0';
-        document.getElementById('stTotalSum').innerText = '0/0';
+        document.getElementById('stInfo').innerText = 'لوحة المسؤول لإدارة الأرقام السرية';
+        document.getElementById('stCount').innerText = '—';
+        document.getElementById('stTotalSum').innerText = '—';
         document.getElementById('stAvg').innerText = '—';
         document.getElementById('certificateSection').innerHTML = '';
-        document.getElementById('stRows').innerHTML = "<tr><td colspan='4' style='text-align:center;padding:22px;color:var(--text-sub)'>تم التحقق من حساب المسؤول بنجاح. لا توجد نتائج طلابية مرتبطة بهذا الحساب.</td></tr>";
-        const chart = document.getElementById('stChart');
-        if (chart) chart.style.display = 'none';
+        document.getElementById('stRows').innerHTML = '';
         const chartBox = document.querySelector('.chart-box');
         if (chartBox) chartBox.style.display = 'none';
+        document.querySelector('.stats-grid').style.display = 'none';
+        document.getElementById('adminPanel').style.display = 'block';
+        loadPinUsers();
+    }
+
+    function escapeHtml(value) {
+        return String(value || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    async function loadPinUsers() {
+        const rows = document.getElementById('pinUsersRows');
+        const message = document.getElementById('pinUsersMessage');
+        if (!rows) return;
+        rows.innerHTML = '';
+        message.textContent = 'جاري تحميل الحسابات...';
+        try {
+            const snap = await db.collection('student_portal_pins').get();
+            const users = [];
+            snap.forEach(doc => {
+                const data = doc.data() || {};
+                const email = String(data.email || '').toLowerCase();
+                if (email && email !== 't486739@rb.moe.gov.sa' && data.pinHash) {
+                    users.push({ id: doc.id, name: data.name || 'اسم غير محفوظ (حساب سابق)', email, updatedAt: data.updatedAt });
+                }
+            });
+            users.sort((a,b) => a.email.localeCompare(b.email));
+            document.getElementById('pinUsersCount').textContent = users.length;
+            if (!users.length) {
+                message.textContent = 'لا يوجد طلاب أنشؤوا أرقاماً سرية حتى الآن.';
+                return;
+            }
+            message.textContent = 'يمكنك تصفير الرقم السري لأي طالب من القائمة.';
+            rows.innerHTML = users.map(u => {
+                let dateText = '—';
+                try { if (u.updatedAt && u.updatedAt.toDate) dateText = u.updatedAt.toDate().toLocaleString('ar-SA'); } catch (_) {}
+                return `<tr><td>${escapeHtml(u.name)}</td><td dir="ltr" style="text-align:center">${escapeHtml(u.email)}</td><td style="text-align:center">${escapeHtml(dateText)}</td><td style="text-align:center"><button type="button" class="btn-reset" onclick="resetStudentPin('${u.id}')">تصفير الرقم السري</button></td></tr>`;
+            }).join('');
+        } catch (e) {
+            console.error(e);
+            document.getElementById('pinUsersCount').textContent = '—';
+            message.textContent = 'تعذر تحميل القائمة. تحقق من صلاحية قراءة مجموعة student_portal_pins في Firestore.';
+        }
+    }
+
+    async function resetStudentPin(documentId) {
+        if (!confirm('هل تريد تصفير الرقم السري لهذا الطالب؟ سيُطلب منه إنشاء رقم جديد عند دخوله القادم.')) return;
+        try {
+            await db.collection('student_portal_pins').doc(documentId).delete();
+            alert('تم تصفير الرقم السري. يمكن للطالب إنشاء رقم جديد عند دخوله القادم.');
+            await loadPinUsers();
+        } catch (e) {
+            console.error(e);
+            alert('تعذر تصفير الرقم السري. تحقق من صلاحية الحذف في Firestore.');
+        }
     }
 
     // دالة تطبيع النصوص (تتجاهل الهمزات، المسافات الزائدة، وتحذف كلمة "بن" أو "ابن" للمقارنة المرنة)
