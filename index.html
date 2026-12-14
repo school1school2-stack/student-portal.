@@ -242,11 +242,16 @@
         
         <label>📧 إيميل منصة مدرستي:</label>
         <input type="email" id="inputEmail" placeholder="s********@rb.moe.gov.sa" autocomplete="off" dir="ltr">
-
-        <label>🔐 الرقم السري:</label>
-        <input type="password" id="inputPin" placeholder="أدخل رقمك السري" autocomplete="current-password" inputmode="numeric" minlength="4">
         
-        <button class="btn-search" id="btnSearch" onclick="fetchData()">عرض النتائج</button>
+        <div id="pinArea" style="display:none; text-align:right; margin-top:8px;">
+            <label id="pinLabel">🔐 الرقم السري:</label>
+            <input type="password" id="inputPin" placeholder="أدخل الرقم السري" inputmode="numeric" autocomplete="new-password" dir="ltr" maxlength="8">
+            <div id="confirmPinArea" style="display:none;">
+                <label>🔐 تأكيد الرقم السري:</label>
+                <input type="password" id="confirmPin" placeholder="أعد إدخال الرقم السري" inputmode="numeric" autocomplete="new-password" dir="ltr" maxlength="8">
+            </div>
+        </div>
+        <button class="btn-search" id="btnSearch" onclick="beginPinFlow()">متابعة</button>
         <div id="errMsg" style="color: #dc2626; margin-top: 12px; font-size: 0.88rem; display: none; background: #fee2e2; padding: 10px; border-radius: 8px;"></div>
     </div>
 
@@ -313,6 +318,108 @@
     const db = firebase.firestore();
     let studentData = [];
     let myChart = null;
+    let pinMode = "identify";
+    let activeEmail = "";
+    let activeName = "";
+    let isAdminUser = false;
+
+    // رقم المستند مرتبط بالبريد، وتُحفظ بصمة الرقم السري لا الرقم نفسه.
+    function pinDocumentId(email) {
+        return btoa(unescape(encodeURIComponent(email))).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+    }
+
+    async function hashPin(email, pin) {
+        const bytes = new TextEncoder().encode(email.toLowerCase() + "::" + pin);
+        const digest = await crypto.subtle.digest("SHA-256", bytes);
+        return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function showPinError(message) {
+        const err = document.getElementById("errMsg");
+        err.innerText = message;
+        err.style.display = "block";
+    }
+
+    async function beginPinFlow() {
+        if (pinMode !== "identify") return submitPin();
+        const name = document.getElementById("inputName").value.trim();
+        const email = document.getElementById("inputEmail").value.trim().toLowerCase();
+        const err = document.getElementById("errMsg");
+        const btn = document.getElementById("btnSearch");
+        err.style.display = "none";
+
+        if (!name || !email) return showPinError("يجب إدخال الاسم الثلاثي والبريد الإلكتروني.");
+        if (name.split(/\\s+/).length < 3) return showPinError("يرجى إدخال الاسم الثلاثي كاملاً.");
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return showPinError("تحقق من صحة البريد الإلكتروني.");
+
+        activeName = name;
+        activeEmail = email;
+        btn.disabled = true;
+        btn.innerText = "جاري التحقق...";
+        try {
+            const ref = db.collection("student_portal_pins").doc(pinDocumentId(email));
+            const doc = await ref.get();
+            document.getElementById("pinArea").style.display = "block";
+            document.getElementById("inputName").readOnly = true;
+            document.getElementById("inputEmail").readOnly = true;
+            document.getElementById("inputPin").value = "";
+            if (doc.exists && doc.data().pinHash) {
+                pinMode = "verify";
+                document.getElementById("pinLabel").innerText = "🔐 أدخل رقمك السري المحفوظ:";
+                document.getElementById("confirmPinArea").style.display = "none";
+                btn.innerText = "دخول إلى النتائج";
+            } else {
+                pinMode = "create";
+                document.getElementById("pinLabel").innerText = "🔐 أنشئ رقماً سرياً (4 إلى 8 أرقام):";
+                document.getElementById("confirmPinArea").style.display = "block";
+                btn.innerText = "حفظ الرقم السري والمتابعة";
+            }
+        } catch (e) {
+            console.error(e);
+            showPinError("تعذر الاتصال بخدمة حفظ الرقم السري. تحقق من إعدادات صلاحيات قاعدة البيانات ثم أعد المحاولة.");
+            btn.innerText = "متابعة";
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function submitPin() {
+        const pin = document.getElementById("inputPin").value.trim();
+        const confirm = document.getElementById("confirmPin").value.trim();
+        const btn = document.getElementById("btnSearch");
+        if (!/^\\d{4,8}$/.test(pin)) return showPinError("يجب أن يكون الرقم السري من 4 إلى 8 أرقام.");
+        btn.disabled = true;
+        btn.innerText = "جاري التحقق...";
+        try {
+            const ref = db.collection("student_portal_pins").doc(pinDocumentId(activeEmail));
+            const doc = await ref.get();
+            if (pinMode === "create") {
+                if (doc.exists && doc.data().pinHash) {
+                    pinMode = "verify";
+                    document.getElementById("confirmPinArea").style.display = "none";
+                    document.getElementById("pinLabel").innerText = "هذا البريد لديه رقم سري محفوظ. أدخله للمتابعة:";
+                    throw new Error("لديك رقم سري محفوظ بالفعل؛ أدخله للمتابعة.");
+                }
+                if (pin !== confirm) throw new Error("الرقمان غير متطابقين، أعد المحاولة.");
+                const pinHash = await hashPin(activeEmail, pin);
+                await ref.set({ pinHash, email: activeEmail, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+            } else {
+                if (!doc.exists || !doc.data().pinHash) throw new Error("لا يوجد رقم سري محفوظ لهذا البريد. أعد بدء التحقق.");
+                const enteredHash = await hashPin(activeEmail, pin);
+                if (enteredHash !== doc.data().pinHash) throw new Error("الرقم السري غير صحيح. لا يمكن الدخول.");
+            }
+
+            isAdminUser = activeEmail === "t486739@rb.moe.gov.sa";
+            // لا تُفتح لوحة النتائج إلا بعد اجتياز التحقق من الرقم السري.
+            await fetchData();
+        } catch (e) {
+            console.error(e);
+            showPinError(e.message || "تعذر التحقق من الرقم السري.");
+        } finally {
+            btn.disabled = false;
+            btn.innerText = pinMode === "create" ? "حفظ الرقم السري والمتابعة" : "دخول إلى النتائج";
+        }
+    }
 
     // دالة تطبيع النصوص (تتجاهل الهمزات، المسافات الزائدة، وتحذف كلمة "بن" أو "ابن" للمقارنة المرنة)
     function normalizeText(text) {
@@ -331,26 +438,16 @@
     async function fetchData() {
         const nameInput = document.getElementById('inputName').value.trim();
         const emailInput = document.getElementById('inputEmail').value.trim().toLowerCase();
-        const pinInput = document.getElementById('inputPin').value.trim();
         const err = document.getElementById('errMsg');
         const btn = document.getElementById('btnSearch');
         err.style.display = 'none';
 
         // 1. التحقق الإجباري من إدخال الحقلين معاً
-        if (!nameInput || !emailInput || !pinInput) {
+        if (!nameInput || !emailInput) {
             err.innerText = "تنبيه: يجب إدخال (الاسم الثلاثي) و (إيميل منصة مدرستي) معاً للمتابعة.";
             err.style.display = 'block';
             return;
         }
-
-        if (pinInput.length < 4) {
-            err.innerText = "تنبيه: يجب أن يتكون الرقم السري من أربعة أرقام أو أكثر.";
-            err.style.display = 'block';
-            return;
-        }
-
-        // تنبيه: هذه الخانة مطلوبة في الواجهة فقط؛ المصادقة الآمنة تحتاج إعداد Firebase Authentication
-        // وقواعد Firestore مناسبة، ولا تعتبر هذه الخانة وحدها حماية لبيانات الطالب.
 
         // 2. التحقق من أن المدخل يحتوي على 3 كلمات على الأقل (اسم ثلاثي)
         const nameWords = nameInput.split(/\s+/);
