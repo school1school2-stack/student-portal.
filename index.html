@@ -325,7 +325,7 @@
 
     // رقم المستند مرتبط بالبريد، وتُحفظ بصمة الرقم السري لا الرقم نفسه.
     function pinDocumentId(email) {
-        return btoa(unescape(encodeURIComponent(email))).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+        return btoa(unescape(encodeURIComponent(email))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     }
 
     async function hashPin(email, pin) {
@@ -349,8 +349,8 @@
         err.style.display = "none";
 
         if (!name || !email) return showPinError("يجب إدخال الاسم الثلاثي والبريد الإلكتروني.");
-        if (name.split(/\\s+/).length < 3) return showPinError("يرجى إدخال الاسم الثلاثي كاملاً.");
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return showPinError("تحقق من صحة البريد الإلكتروني.");
+        if (name.split(/\s+/).length < 3) return showPinError("يرجى إدخال الاسم الثلاثي كاملاً.");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showPinError("تحقق من صحة البريد الإلكتروني.");
 
         activeName = name;
         activeEmail = email;
@@ -387,7 +387,7 @@
         const pin = document.getElementById("inputPin").value.trim();
         const confirm = document.getElementById("confirmPin").value.trim();
         const btn = document.getElementById("btnSearch");
-        if (!/^\\d{4,8}$/.test(pin)) return showPinError("يجب أن يكون الرقم السري من 4 إلى 8 أرقام.");
+        if (!/^\d{4,8}$/.test(pin)) return showPinError("يجب أن يكون الرقم السري من 4 إلى 8 أرقام.");
         btn.disabled = true;
         btn.innerText = "جاري التحقق...";
         try {
